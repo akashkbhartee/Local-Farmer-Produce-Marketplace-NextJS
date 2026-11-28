@@ -22,6 +22,8 @@ export default function RegisterPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -87,15 +89,37 @@ export default function RegisterPage() {
     return e;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setApiError('');
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
     }
-    // Simulation success
-    setSubmitted(true);
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setApiError(data.message || 'Registration failed. Please try again.');
+        return;
+      }
+
+      setSubmitted(true);
+    } catch (err) {
+      console.error('Registration submit error:', err);
+      setApiError('Unable to connect to the server. Please check your internet connection.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (submitted) {
@@ -176,6 +200,14 @@ export default function RegisterPage() {
                 Join our regional produce network as a buyer or producer
               </p>
             </div>
+
+            {/* API error banner */}
+            {apiError && (
+              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-xs mb-6 flex items-start gap-2">
+                <span className="text-sm">⚠️</span>
+                <p className="font-semibold">{apiError}</p>
+              </div>
+            )}
 
             {/* Error banner if validation errors exist */}
             {Object.keys(errors).length > 0 && (
@@ -403,9 +435,20 @@ export default function RegisterPage() {
               {/* Submit Button */}
               <button
                 type="submit"
-                className="w-full bg-green-600 text-white font-bold py-3.5 rounded-xl hover:bg-green-700 transition shadow-md text-sm mt-4"
+                disabled={loading}
+                className="w-full bg-green-600 text-white font-bold py-3.5 rounded-xl hover:bg-green-700 transition shadow-md text-sm mt-4 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
-                Create {formData.accountType === 'farmer' ? '👨‍🌾 Farmer' : '🛒 Customer'} Account
+                {loading ? (
+                  <>
+                    <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    Creating Account...
+                  </>
+                ) : (
+                  `Create ${formData.accountType === 'farmer' ? '👨‍🌾 Farmer' : '🛒 Customer'} Account`
+                )}
               </button>
             </form>
 

@@ -10,6 +10,8 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState({});
   const [loggedInUser, setLoggedInUser] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
 
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -36,21 +38,40 @@ export default function LoginPage() {
     return newErrors;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setApiError('');
     const newErrors = validate();
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
     }
 
-    // Explicitly do NOT store passwords in localStorage.
-    // Set in-memory session simulation state only.
-    setLoggedInUser({
-      email: formData.email.trim(),
-      role,
-      name: role === 'farmer' ? 'Ravi Kumar (Demo Farmer)' : 'Ananya (Demo Customer)',
-    });
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: formData.email.trim(),
+          password: formData.password,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setApiError(data.message || 'Invalid email or password.');
+        return;
+      }
+
+      setLoggedInUser(data.user);
+    } catch (err) {
+      console.error('Login error:', err);
+      setApiError('Unable to connect to the authentication service.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDemoFill = (demoRole) => {
@@ -82,18 +103,17 @@ export default function LoginPage() {
                   ✓
                 </div>
                 <h2 className="text-2xl font-bold text-gray-900 mb-1">
-                  Welcome back, {loggedInUser.name}!
+                  Welcome back, {loggedInUser.fullName || loggedInUser.name}!
                 </h2>
                 <p className="text-sm text-green-700 font-semibold mb-4 capitalize">
-                  Active Role: {loggedInUser.role === 'farmer' ? '👨‍🌾 Farmer / Producer' : '🛒 Customer / Buyer'}
+                  Active Role: {loggedInUser.accountType === 'farmer' || loggedInUser.role === 'farmer' ? '👨‍🌾 Farmer / Producer' : '🛒 Customer / Buyer'}
                 </p>
 
                 <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4 text-xs text-gray-600 text-left mb-6 space-y-1.5">
                   <p><strong>Signed in as:</strong> {loggedInUser.email}</p>
-                  <p><strong>Session:</strong> Active (Simulation Mode)</p>
-                  <p className="text-[11px] text-gray-400 pt-1 border-t border-gray-200">
-                    ℹ️ Frontend validation complete. No real passwords are stored in localStorage. Full server session management will be wired when MongoDB auth backend is connected.
-                  </p>
+                  {loggedInUser.phone && <p><strong>Mobile:</strong> {loggedInUser.phone}</p>}
+                  {loggedInUser.farmName && <p><strong>Farm Name:</strong> {loggedInUser.farmName}</p>}
+                  <p><strong>Database:</strong> Verified via MongoDB Atlas</p>
                 </div>
 
                 <div className="space-y-2.5">
@@ -178,6 +198,14 @@ export default function LoginPage() {
                   </div>
                 </div>
 
+                {/* Error banner from API */}
+                {apiError && (
+                  <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2">
+                    <span>⚠️</span>
+                    <span>{apiError}</span>
+                  </div>
+                )}
+
                 {/* Form */}
                 <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                   {/* Email */}
@@ -238,9 +266,20 @@ export default function LoginPage() {
                   {/* Submit */}
                   <button
                     type="submit"
-                    className="w-full bg-green-600 text-white font-bold py-3.5 rounded-xl hover:bg-green-700 transition shadow-md text-sm mt-3"
+                    disabled={loading}
+                    className="w-full bg-green-600 text-white font-bold py-3.5 rounded-xl hover:bg-green-700 transition shadow-md text-sm mt-3 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                   >
-                    Sign In as {role === 'farmer' ? '👨‍🌾 Farmer' : '🛒 Customer'}
+                    {loading ? (
+                      <>
+                        <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                        </svg>
+                        Verifying Credentials...
+                      </>
+                    ) : (
+                      `Sign In as ${role === 'farmer' ? '👨‍🌾 Farmer' : '🛒 Customer'}`
+                    )}
                   </button>
                 </form>
 
